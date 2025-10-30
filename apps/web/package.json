@@ -1,0 +1,13 @@
+{
+  "name": "@ai-driven-payroll/web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Define web dev server (e.g. Next.js)\"",
+    "build": "echo \"No build configured for web\"",
+    "lint": "eslint --max-warnings=0 src",
+    "test": "echo \"Add web tests\"",
+    "typecheck": "tsc --project tsconfig.json --pretty"
+  }
+}
