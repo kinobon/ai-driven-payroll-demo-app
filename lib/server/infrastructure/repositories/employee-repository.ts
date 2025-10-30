@@ -11,12 +11,20 @@ export class DrizzleEmployeeRepository implements EmployeeRepository {
   constructor(private readonly db: Database) {}
 
   async findAll(): Promise<Employee[]> {
-    const rows = this.db.select().from(employees).orderBy(asc(employees.fullName)).all();
+    const rows = this.db
+      .select()
+      .from(employees)
+      .orderBy(asc(employees.fullName))
+      .all();
     return rows.map(mapEmployeeRow);
   }
 
   async findById(id: string): Promise<Employee | undefined> {
-    const row = this.db.select().from(employees).where(eq(employees.id, id)).get();
+    const row = this.db
+      .select()
+      .from(employees)
+      .where(eq(employees.id, id))
+      .get();
     return row ? mapEmployeeRow(row) : undefined;
   }
 }

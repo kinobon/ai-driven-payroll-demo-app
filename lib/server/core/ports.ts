@@ -1,4 +1,10 @@
-import { Employee, EmployeeId, PayrollRun, PayrollRunId, UserAccount } from './domain';
+import {
+  Employee,
+  EmployeeId,
+  PayrollRun,
+  PayrollRunId,
+  UserAccount,
+} from './domain';
 
 export interface EmployeeRepository {
   findAll(): Promise<Employee[]>;
@@ -6,7 +12,10 @@ export interface EmployeeRepository {
 }
 
 export interface PayrollRepository {
-  findRecentByEmployeeId(employeeId: EmployeeId, limit?: number): Promise<PayrollRun[]>;
+  findRecentByEmployeeId(
+    employeeId: EmployeeId,
+    limit?: number,
+  ): Promise<PayrollRun[]>;
   create(run: PayrollRun): Promise<void>;
   findById(id: PayrollRunId): Promise<PayrollRun | undefined>;
 }

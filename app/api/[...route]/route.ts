@@ -18,10 +18,15 @@ const payrollRepository = new DrizzlePayrollRepository(db);
 const userRepository = new DrizzleUserRepository(db);
 
 const employeeService = new EmployeeService(employeeRepository);
-const payrollService = new PayrollService(employeeRepository, payrollRepository);
+const payrollService = new PayrollService(
+  employeeRepository,
+  payrollRepository,
+);
 const authService = new AuthService(userRepository);
 
-const app = new Hono<{ Variables: { user: AuthTokenPayload } }>().basePath('/api');
+const app = new Hono<{ Variables: { user: AuthTokenPayload } }>().basePath(
+  '/api',
+);
 
 const authMiddleware = createMiddleware(async (c, next) => {
   const authHeader = c.req.header('authorization');
@@ -34,7 +39,7 @@ const authMiddleware = createMiddleware(async (c, next) => {
   try {
     const payload = await verifyJwt(token);
     c.set('user', payload);
-  } catch (error) {
+  } catch {
     return c.json({ error: 'Invalid token' }, 401);
   }
 
@@ -54,11 +59,17 @@ const payrollRunSchema = z.object({
 app.post('/auth/login', async (c) => {
   try {
     const payload = loginSchema.parse(await c.req.json());
-    const result = await authService.authenticate(payload.loginId, payload.password);
+    const result = await authService.authenticate(
+      payload.loginId,
+      payload.password,
+    );
     return c.json(result);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return c.json({ error: 'Invalid payload', details: error.flatten() }, 400);
+      return c.json(
+        { error: 'Invalid payload', details: error.flatten() },
+        400,
+      );
     }
     return c.json({ error: 'Invalid credentials' }, 401);
   }

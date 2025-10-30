@@ -52,12 +52,56 @@ export default function HomePage() {
     }
   }, []);
 
+  const loadPayroll = useCallback(
+    async (authToken: string, employeeId: string) => {
+      if (!employeeId) return;
+      const response = await fetch(`/api/employees/${employeeId}/payroll`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to load payroll runs');
+      }
+      const data = (await response.json()) as { payrollRuns: PayrollRun[] };
+      setPayrollRuns(data.payrollRuns);
+    },
+    [],
+  );
+
+  const loadEmployees = useCallback(
+    async (authToken: string) => {
+      const response = await fetch('/api/employees', {
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (!response.ok) {
+        throw new Error('Failed to load employees');
+      }
+      const data = (await response.json()) as { employees: Employee[] };
+      setEmployees(data.employees);
+      if (data.employees.length > 0) {
+        const defaultEmployee = data.employees[0]?.id ?? '';
+        setSelectedEmployeeId((prev) => prev || defaultEmployee);
+        if (defaultEmployee) {
+          await loadPayroll(authToken, defaultEmployee);
+        }
+      }
+    },
+    [loadPayroll],
+  );
+
+  const handleLogout = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    setEmployees([]);
+    setPayrollRuns([]);
+    setSelectedEmployeeId('');
+    window.localStorage.removeItem('payrollToken');
+  }, []);
+
   useEffect(() => {
     if (!token) {
-      setUser(null);
-      setEmployees([]);
-      setPayrollRuns([]);
-      setSelectedEmployeeId('');
+      handleLogout();
       return;
     }
 
@@ -84,49 +128,13 @@ export default function HomePage() {
     };
 
     fetchSession();
-  }, [token]);
-
-  const loadEmployees = useCallback(
-    async (authToken: string) => {
-      const response = await fetch('/api/employees', {
-        headers: {
-          Authorization: `Bearer ${authToken}`,
-        },
-      });
-      if (!response.ok) {
-        throw new Error('Failed to load employees');
-      }
-      const data = (await response.json()) as { employees: Employee[] };
-      setEmployees(data.employees);
-      if (data.employees.length > 0) {
-        const defaultEmployee = data.employees[0]?.id ?? '';
-        setSelectedEmployeeId((prev) => prev || defaultEmployee);
-        if (defaultEmployee) {
-          await loadPayroll(authToken, defaultEmployee);
-        }
-      }
-    },
-    [setEmployees],
-  );
-
-  const loadPayroll = useCallback(
-    async (authToken: string, employeeId: string) => {
-      if (!employeeId) return;
-      const response = await fetch(`/api/employees/${employeeId}/payroll`, {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
-      if (!response.ok) {
-        throw new Error('Failed to load payroll runs');
-      }
-      const data = (await response.json()) as { payrollRuns: PayrollRun[] };
-      setPayrollRuns(data.payrollRuns);
-    },
-    [],
-  );
+  }, [token, loadEmployees, handleLogout]);
 
   useEffect(() => {
     if (!selectedEmployeeId || !token) return;
-    const selectedEmployee = employees.find((emp) => emp.id === selectedEmployeeId);
+    const selectedEmployee = employees.find(
+      (emp) => emp.id === selectedEmployeeId,
+    );
     if (selectedEmployee) {
       const now = new Date();
       const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -172,29 +180,23 @@ export default function HomePage() {
     }
   };
 
-  const handleLogout = () => {
-    setToken(null);
-    setUser(null);
-    setEmployees([]);
-    setPayrollRuns([]);
-    setSelectedEmployeeId('');
-    window.localStorage.removeItem('payrollToken');
-  };
-
   const runPayroll = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!token || !selectedEmployeeId) return;
     setGlobalError('');
     setLoading(true);
     try {
-      const response = await fetch(`/api/employees/${selectedEmployeeId}/payroll`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `/api/employees/${selectedEmployeeId}/payroll`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ periodStart, periodEnd }),
         },
-        body: JSON.stringify({ periodStart, periodEnd }),
-      });
+      );
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error ?? 'Failed to run payroll');
@@ -216,14 +218,17 @@ export default function HomePage() {
     <main className="min-h-screen bg-slate-100 text-slate-900">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10">
         <header className="flex flex-col gap-2 border-b border-slate-200 pb-6">
-          <h1 className="text-2xl font-semibold text-slate-900">AI-Driven Payroll Demo</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">
+            AI-Driven Payroll Demo
+          </h1>
           <p className="text-sm text-slate-600">
             Manage payroll runs securely with a Next.js + Hono + Drizzle stack.
           </p>
           {user ? (
             <div className="flex flex-wrap items-center gap-3 text-sm text-slate-700">
               <span>
-                Signed in as <strong className="font-medium">{user.displayName}</strong> (
+                Signed in as{' '}
+                <strong className="font-medium">{user.displayName}</strong> (
                 {user.role === 'payroll_admin' ? 'Admin' : 'Viewer'})
               </span>
               <button
@@ -235,20 +240,31 @@ export default function HomePage() {
               </button>
             </div>
           ) : null}
-          {authError ? <p className="text-sm text-red-600">{authError}</p> : null}
-          {globalError ? <p className="text-sm text-red-600">{globalError}</p> : null}
+          {authError ? (
+            <p className="text-sm text-red-600">{authError}</p>
+          ) : null}
+          {globalError ? (
+            <p className="text-sm text-red-600">{globalError}</p>
+          ) : null}
         </header>
 
         {!user ? (
           <section className="mx-auto w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="mb-4 text-lg font-semibold text-slate-900">Sign in</h2>
+            <h2 className="mb-4 text-lg font-semibold text-slate-900">
+              Sign in
+            </h2>
             <form className="flex flex-col gap-4" onSubmit={handleLogin}>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="text-slate-700">Login ID</span>
                 <input
                   className="rounded border border-slate-300 px-3 py-2 outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
                   value={loginForm.loginId}
-                  onChange={(event) => setLoginForm((prev) => ({ ...prev, loginId: event.target.value }))}
+                  onChange={(event) =>
+                    setLoginForm((prev) => ({
+                      ...prev,
+                      loginId: event.target.value,
+                    }))
+                  }
                   autoComplete="username"
                   required
                 />
@@ -259,7 +275,12 @@ export default function HomePage() {
                   type="password"
                   className="rounded border border-slate-300 px-3 py-2 outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
                   value={loginForm.password}
-                  onChange={(event) => setLoginForm((prev) => ({ ...prev, password: event.target.value }))}
+                  onChange={(event) =>
+                    setLoginForm((prev) => ({
+                      ...prev,
+                      password: event.target.value,
+                    }))
+                  }
                   autoComplete="current-password"
                   required
                 />
@@ -271,15 +292,21 @@ export default function HomePage() {
               >
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
-              <p className="text-xs text-slate-500">Demo credentials: admin / password123</p>
+              <p className="text-xs text-slate-500">
+                Demo credentials: admin / password123
+              </p>
             </form>
           </section>
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.2fr_1fr]">
             <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-900">Employee Directory</h2>
-                <span className="text-xs text-slate-500">{employees.length} employees</span>
+                <h2 className="text-lg font-semibold text-slate-900">
+                  Employee Directory
+                </h2>
+                <span className="text-xs text-slate-500">
+                  {employees.length} employees
+                </span>
               </div>
               <div className="overflow-hidden rounded border border-slate-200">
                 <table className="min-w-full divide-y divide-slate-200 text-sm">
@@ -296,17 +323,26 @@ export default function HomePage() {
                       <tr
                         key={employee.id}
                         className={`cursor-pointer transition hover:bg-slate-100 ${
-                          employee.id === selectedEmployeeId ? 'bg-slate-100/70' : ''
+                          employee.id === selectedEmployeeId
+                            ? 'bg-slate-100/70'
+                            : ''
                         }`}
                         onClick={() => setSelectedEmployeeId(employee.id)}
                       >
                         <td className="px-3 py-2">
-                          <div className="font-medium text-slate-900">{employee.fullName}</div>
-                          <div className="text-xs text-slate-500">{employee.code}</div>
+                          <div className="font-medium text-slate-900">
+                            {employee.fullName}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {employee.code}
+                          </div>
                         </td>
-                        <td className="px-3 py-2 text-slate-700">{employee.department}</td>
+                        <td className="px-3 py-2 text-slate-700">
+                          {employee.department}
+                        </td>
                         <td className="px-3 py-2 text-right font-medium text-slate-900">
-                          {employee.currency} {employee.baseSalary.toLocaleString()}
+                          {employee.currency}{' '}
+                          {employee.baseSalary.toLocaleString()}
                         </td>
                         <td className="px-3 py-2 text-center">
                           <span
@@ -323,7 +359,10 @@ export default function HomePage() {
                     ))}
                     {employees.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-6 text-center text-sm text-slate-500">
+                        <td
+                          colSpan={4}
+                          className="px-4 py-6 text-center text-sm text-slate-500"
+                        >
                           No employees found.
                         </td>
                       </tr>
@@ -335,13 +374,18 @@ export default function HomePage() {
 
             <section className="flex flex-col gap-4">
               <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="mb-3 text-lg font-semibold text-slate-900">Payroll Actions</h2>
+                <h2 className="mb-3 text-lg font-semibold text-slate-900">
+                  Payroll Actions
+                </h2>
                 {selectedEmployee ? (
                   <form className="flex flex-col gap-4" onSubmit={runPayroll}>
                     <div>
-                      <div className="text-sm font-medium text-slate-800">{selectedEmployee.fullName}</div>
+                      <div className="text-sm font-medium text-slate-800">
+                        {selectedEmployee.fullName}
+                      </div>
                       <div className="text-xs text-slate-500">
-                        Base salary {selectedEmployee.currency} {selectedEmployee.baseSalary.toLocaleString()}
+                        Base salary {selectedEmployee.currency}{' '}
+                        {selectedEmployee.baseSalary.toLocaleString()}
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-3 text-sm">
@@ -350,7 +394,9 @@ export default function HomePage() {
                         <input
                           type="date"
                           value={periodStart}
-                          onChange={(event) => setPeriodStart(event.target.value)}
+                          onChange={(event) =>
+                            setPeriodStart(event.target.value)
+                          }
                           className="rounded border border-slate-300 px-3 py-2 outline-none focus:border-slate-500 focus:ring-1 focus:ring-slate-500"
                           required
                         />
@@ -375,40 +421,61 @@ export default function HomePage() {
                         {loading ? 'Processing…' : 'Run Payroll'}
                       </button>
                     ) : (
-                      <p className="text-sm text-slate-500">Payroll can only be run for active employees.</p>
+                      <p className="text-sm text-slate-500">
+                        Payroll can only be run for active employees.
+                      </p>
                     )}
                   </form>
                 ) : (
-                  <p className="text-sm text-slate-600">Select an employee to run payroll.</p>
+                  <p className="text-sm text-slate-600">
+                    Select an employee to run payroll.
+                  </p>
                 )}
               </div>
 
               <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-                <h2 className="mb-3 text-lg font-semibold text-slate-900">Recent Payroll Runs</h2>
+                <h2 className="mb-3 text-lg font-semibold text-slate-900">
+                  Recent Payroll Runs
+                </h2>
                 {payrollRuns.length > 0 ? (
                   <ul className="flex flex-col gap-3">
                     {payrollRuns.map((run) => (
-                      <li key={run.id} className="rounded border border-slate-200 p-3 text-sm">
+                      <li
+                        key={run.id}
+                        className="rounded border border-slate-200 p-3 text-sm"
+                      >
                         <div className="flex items-center justify-between">
                           <div>
                             <div className="font-medium text-slate-900">
                               {run.periodStart} → {run.periodEnd}
                             </div>
                             <div className="text-xs text-slate-500">
-                              Generated at {new Date(run.generatedAt).toLocaleString()}
+                              Generated at{' '}
+                              {new Date(run.generatedAt).toLocaleString()}
                             </div>
                           </div>
                           <div className="text-right text-sm font-semibold text-slate-900">
-                            Net {run.netPay.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
+                            Net{' '}
+                            {run.netPay.toLocaleString(undefined, {
+                              maximumFractionDigits: 2,
+                            })}{' '}
                           </div>
                         </div>
                         <div className="mt-2 text-xs text-slate-600">
-                          <span>Gross {run.grossPay.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                          <span>
+                            Gross{' '}
+                            {run.grossPay.toLocaleString(undefined, {
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
                           <span className="mx-1">•</span>
                           <span>
                             Deductions{' '}
                             {run.deductions
-                              .map((d) => `${d.name}: ${d.amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`)
+                              .map(
+                                (d) =>
+                                  `${d.name}: ${d.amount.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,
+                              )
                               .join(', ')}
                           </span>
                         </div>
@@ -416,7 +483,9 @@ export default function HomePage() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-sm text-slate-600">No payroll runs found for the selected employee.</p>
+                  <p className="text-sm text-slate-600">
+                    No payroll runs found for the selected employee.
+                  </p>
                 )}
               </div>
             </section>

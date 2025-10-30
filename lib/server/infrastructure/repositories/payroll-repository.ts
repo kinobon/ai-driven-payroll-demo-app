@@ -10,7 +10,10 @@ type Database = BetterSQLite3Database<typeof schema>;
 export class DrizzlePayrollRepository implements PayrollRepository {
   constructor(private readonly db: Database) {}
 
-  async findRecentByEmployeeId(employeeId: string, limit = 6): Promise<PayrollRun[]> {
+  async findRecentByEmployeeId(
+    employeeId: string,
+    limit = 6,
+  ): Promise<PayrollRun[]> {
     const rows = this.db
       .select()
       .from(payrollRuns)
@@ -39,7 +42,11 @@ export class DrizzlePayrollRepository implements PayrollRepository {
   }
 
   async findById(id: string): Promise<PayrollRun | undefined> {
-    const row = this.db.select().from(payrollRuns).where(eq(payrollRuns.id, id)).get();
+    const row = this.db
+      .select()
+      .from(payrollRuns)
+      .where(eq(payrollRuns.id, id))
+      .get();
     return row ? mapPayrollRow(row) : undefined;
   }
 }

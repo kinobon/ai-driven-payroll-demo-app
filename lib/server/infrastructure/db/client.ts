@@ -6,13 +6,14 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { hashSync } from 'bcryptjs';
 import * as schema from './schema';
-import { employees, payrollRuns, users } from './schema';
 
 const DEFAULT_DB_NAME = 'payroll.sqlite';
 
 type Schema = typeof schema;
 
-let sqliteInstance: any = null;
+type SqliteInstance = ReturnType<typeof createSqliteInstance>;
+
+let sqliteInstance: SqliteInstance | null = null;
 let drizzleDb: BetterSQLite3Database<Schema> | null = null;
 let initialized = false;
 
@@ -81,16 +82,21 @@ function resolveDatabasePath() {
   return path.join(dataDir, DEFAULT_DB_NAME);
 }
 
-function getSqliteInstance() {
+function createSqliteInstance() {
+  const dbPath = resolveDatabasePath();
+  const instance = new Database(dbPath);
+  instance.pragma('journal_mode = WAL');
+  return instance;
+}
+
+function getSqliteInstance(): SqliteInstance {
   if (!sqliteInstance) {
-    const dbPath = resolveDatabasePath();
-    sqliteInstance = new Database(dbPath);
-    sqliteInstance.pragma('journal_mode = WAL');
+    sqliteInstance = createSqliteInstance();
   }
   return sqliteInstance;
 }
 
-function createTables(db: any) {
+function createTables(db: SqliteInstance) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS employees (
       id TEXT PRIMARY KEY,
@@ -126,17 +132,17 @@ function createTables(db: any) {
 }
 
 function seedMasterData(db: BetterSQLite3Database<Schema>) {
-  const employeeCount = db.select().from(employees).all().length;
+  const employeeCount = db.select().from(schema.employees).all().length;
   if (employeeCount === 0) {
-    db.insert(employees)
+    db.insert(schema.employees)
       .values(masterEmployees.map((emp) => ({ ...emp })))
       .run();
   }
 
-  const userCount = db.select().from(users).all().length;
+  const userCount = db.select().from(schema.users).all().length;
   if (userCount === 0) {
     const passwordHash = hashSync('password123', 10);
-    db.insert(users)
+    db.insert(schema.users)
       .values({
         id: randomUUID(),
         loginId: 'admin',

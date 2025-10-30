@@ -3,7 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'AI Payroll Demo',
-  description: 'Sample payroll management portal powered by Next.js 16, Hono, and Drizzle ORM.',
+  description:
+    'Sample payroll management portal powered by Next.js 16, Hono, and Drizzle ORM.',
 };
 
 export default function RootLayout({
@@ -13,7 +14,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="bg-slate-100 text-slate-900 antialiased">{children}</body>
+      <body className="bg-slate-100 text-slate-900 antialiased">
+        {children}
+      </body>
     </html>
   );
 }

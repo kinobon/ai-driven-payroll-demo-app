@@ -18,7 +18,11 @@ export class PayrollService {
     return this.payrollRepository.findRecentByEmployeeId(employeeId, limit);
   }
 
-  async runPayroll({ employeeId, periodStart, periodEnd }: PayrollGenerationInput): Promise<PayrollRun> {
+  async runPayroll({
+    employeeId,
+    periodStart,
+    periodEnd,
+  }: PayrollGenerationInput): Promise<PayrollRun> {
     const employee = await this.employeeRepository.findById(employeeId);
     if (!employee || !employee.isActive) {
       throw new Error('Employee not found or inactive');
@@ -27,7 +31,8 @@ export class PayrollService {
     const grossPay = employee.baseSalary;
     const taxDeduction = Math.round(grossPay * 0.24 * 100) / 100;
     const healthInsurance = Math.round(grossPay * 0.06 * 100) / 100;
-    const netPay = Math.round((grossPay - taxDeduction - healthInsurance) * 100) / 100;
+    const netPay =
+      Math.round((grossPay - taxDeduction - healthInsurance) * 100) / 100;
 
     const payrollRun: PayrollRun = {
       id: randomUUID(),

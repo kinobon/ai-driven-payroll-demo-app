@@ -11,7 +11,11 @@ export class DrizzleUserRepository implements UserRepository {
   constructor(private readonly db: Database) {}
 
   async findByLoginId(loginId: string): Promise<UserAccount | undefined> {
-    const row = this.db.select().from(users).where(eq(users.loginId, loginId)).get();
+    const row = this.db
+      .select()
+      .from(users)
+      .where(eq(users.loginId, loginId))
+      .get();
     if (!row) {
       return undefined;
     }
