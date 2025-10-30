@@ -1,31 +1,18 @@
-import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { eq } from 'drizzle-orm';
 import type { UserAccount } from '../../core/domain';
 import type { UserRepository } from '../../core/ports';
-import type * as schema from '../db/schema';
-import { users } from '../db/schema';
+import { getStore } from '../db/client';
 
-type Database = BetterSQLite3Database<typeof schema>;
-
-export class DrizzleUserRepository implements UserRepository {
-  constructor(private readonly db: Database) {}
-
+export class UserDataRepository implements UserRepository {
   async findByLoginId(loginId: string): Promise<UserAccount | undefined> {
-    const row = this.db
-      .select()
-      .from(users)
-      .where(eq(users.loginId, loginId))
-      .get();
-    if (!row) {
-      return undefined;
-    }
-
+    const { users } = getStore();
+    const user = users.find((entry) => entry.loginId === loginId);
+    if (!user) return undefined;
     return {
-      id: row.id,
-      loginId: row.loginId,
-      passwordHash: row.passwordHash,
-      displayName: row.displayName,
-      role: row.role as UserAccount['role'],
+      id: user.id,
+      loginId: user.loginId,
+      passwordHash: user.passwordHash,
+      displayName: user.displayName,
+      role: user.role as UserAccount['role'],
     };
   }
 }

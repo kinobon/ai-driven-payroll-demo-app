@@ -6,16 +6,14 @@ import { AuthService } from '@/lib/server/application/auth-service';
 import { EmployeeService } from '@/lib/server/application/employee-service';
 import { PayrollService } from '@/lib/server/application/payroll-service';
 import type { AuthTokenPayload } from '@/lib/server/core/domain';
-import { getDb } from '@/lib/server/infrastructure/db/client';
-import { DrizzleEmployeeRepository } from '@/lib/server/infrastructure/repositories/employee-repository';
-import { DrizzlePayrollRepository } from '@/lib/server/infrastructure/repositories/payroll-repository';
-import { DrizzleUserRepository } from '@/lib/server/infrastructure/repositories/user-repository';
+import { EmployeeDataRepository } from '@/lib/server/infrastructure/repositories/employee-repository';
+import { PayrollDataRepository } from '@/lib/server/infrastructure/repositories/payroll-repository';
+import { UserDataRepository } from '@/lib/server/infrastructure/repositories/user-repository';
 import { verifyJwt } from '@/lib/server/security/token';
 
-const db = getDb();
-const employeeRepository = new DrizzleEmployeeRepository(db);
-const payrollRepository = new DrizzlePayrollRepository(db);
-const userRepository = new DrizzleUserRepository(db);
+const employeeRepository = new EmployeeDataRepository();
+const payrollRepository = new PayrollDataRepository();
+const userRepository = new UserDataRepository();
 
 const employeeService = new EmployeeService(employeeRepository);
 const payrollService = new PayrollService(

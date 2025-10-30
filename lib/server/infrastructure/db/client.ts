@@ -1,23 +1,26 @@
-import Database from 'better-sqlite3';
-import { drizzle } from 'drizzle-orm/better-sqlite3';
-import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { hashSync } from 'bcryptjs';
-import * as schema from './schema';
+import {
+  employees as employeesTable,
+  payrollRuns as payrollRunsTable,
+  users as usersTable,
+} from './schema';
 
-const DEFAULT_DB_NAME = 'payroll.sqlite';
+const DEFAULT_STORE_NAME = 'payroll-data.json';
 
-type Schema = typeof schema;
+type EmployeeRow = typeof employeesTable.$inferSelect;
+type UserRow = typeof usersTable.$inferSelect;
+type PayrollRunRow = typeof payrollRunsTable.$inferSelect;
 
-type SqliteInstance = ReturnType<typeof createSqliteInstance>;
+type DataStore = {
+  employees: EmployeeRow[];
+  users: UserRow[];
+  payrollRuns: PayrollRunRow[];
+};
 
-let sqliteInstance: SqliteInstance | null = null;
-let drizzleDb: BetterSQLite3Database<Schema> | null = null;
-let initialized = false;
-
-const masterEmployees = [
+const masterEmployees: EmployeeRow[] = [
   {
     id: 'emp-001',
     code: 'E001',
@@ -68,10 +71,26 @@ const masterEmployees = [
     hireDate: '2018-09-05',
     isActive: false,
   },
-] as const;
+];
 
-function resolveDatabasePath() {
-  const configured = process.env.PAYROLL_DB_PATH;
+const defaultData = (): DataStore => ({
+  employees: masterEmployees,
+  users: [
+    {
+      id: randomUUID(),
+      loginId: 'admin',
+      passwordHash: hashSync('password123', 10),
+      displayName: 'Payroll Administrator',
+      role: 'payroll_admin',
+    },
+  ],
+  payrollRuns: [],
+});
+
+let store: DataStore | null = null;
+
+function resolveStorePath() {
+  const configured = process.env.PAYROLL_STORE_PATH;
   if (configured) {
     return configured;
   }
@@ -79,93 +98,50 @@ function resolveDatabasePath() {
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
-  return path.join(dataDir, DEFAULT_DB_NAME);
+  return path.join(dataDir, DEFAULT_STORE_NAME);
 }
 
-function createSqliteInstance() {
-  const dbPath = resolveDatabasePath();
-  const instance = new Database(dbPath);
-  instance.pragma('journal_mode = WAL');
-  return instance;
-}
-
-function getSqliteInstance(): SqliteInstance {
-  if (!sqliteInstance) {
-    sqliteInstance = createSqliteInstance();
-  }
-  return sqliteInstance;
-}
-
-function createTables(db: SqliteInstance) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS employees (
-      id TEXT PRIMARY KEY,
-      code TEXT NOT NULL UNIQUE,
-      full_name TEXT NOT NULL,
-      department TEXT NOT NULL,
-      base_salary REAL NOT NULL,
-      currency TEXT NOT NULL,
-      hire_date TEXT NOT NULL,
-      is_active INTEGER NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      login_id TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      display_name TEXT NOT NULL,
-      role TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS payroll_runs (
-      id TEXT PRIMARY KEY,
-      employee_id TEXT NOT NULL,
-      period_start TEXT NOT NULL,
-      period_end TEXT NOT NULL,
-      gross_pay REAL NOT NULL,
-      net_pay REAL NOT NULL,
-      deductions_json TEXT NOT NULL,
-      generated_at TEXT NOT NULL,
-      FOREIGN KEY (employee_id) REFERENCES employees(id)
-    );
-  `);
-}
-
-function seedMasterData(db: BetterSQLite3Database<Schema>) {
-  const employeeCount = db.select().from(schema.employees).all().length;
-  if (employeeCount === 0) {
-    db.insert(schema.employees)
-      .values(masterEmployees.map((emp) => ({ ...emp })))
-      .run();
+function loadFromFile(filePath: string): DataStore | null {
+  if (!fs.existsSync(filePath)) {
+    return null;
   }
 
-  const userCount = db.select().from(schema.users).all().length;
-  if (userCount === 0) {
-    const passwordHash = hashSync('password123', 10);
-    db.insert(schema.users)
-      .values({
-        id: randomUUID(),
-        loginId: 'admin',
-        passwordHash,
-        displayName: 'Payroll Administrator',
-        role: 'payroll_admin',
-      })
-      .run();
+  try {
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<DataStore>;
+    if (!parsed.employees || !parsed.users || !parsed.payrollRuns) {
+      return null;
+    }
+    return {
+      employees: parsed.employees,
+      users: parsed.users,
+      payrollRuns: parsed.payrollRuns,
+    };
+  } catch {
+    return null;
   }
 }
 
-export function getDb(): BetterSQLite3Database<Schema> {
-  if (!drizzleDb) {
-    const sqlite = getSqliteInstance();
-    drizzleDb = drizzle(sqlite, { schema });
+const storePath = resolveStorePath();
+
+function initializeStore(): DataStore {
+  const loaded = loadFromFile(storePath);
+  if (loaded) {
+    return loaded;
   }
 
-  if (!initialized) {
-    const sqlite = getSqliteInstance();
-    createTables(sqlite);
-    seedMasterData(drizzleDb);
-    initialized = true;
-  }
+  const fresh = defaultData();
+  persistStore(fresh);
+  return fresh;
+}
 
-  return drizzleDb;
+export function getStore(): DataStore {
+  if (!store) {
+    store = initializeStore();
+  }
+  return store;
+}
+
+export function persistStore(currentStore: DataStore = getStore()) {
+  fs.writeFileSync(storePath, JSON.stringify(currentStore, null, 2), 'utf-8');
 }

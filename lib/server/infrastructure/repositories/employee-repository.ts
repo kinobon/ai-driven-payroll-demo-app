@@ -1,43 +1,37 @@
-import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { asc, eq } from 'drizzle-orm';
 import type { Employee } from '../../core/domain';
 import type { EmployeeRepository } from '../../core/ports';
-import type * as schema from '../db/schema';
-import { employees } from '../db/schema';
+import { getStore } from '../db/client';
 
-type Database = BetterSQLite3Database<typeof schema>;
-
-export class DrizzleEmployeeRepository implements EmployeeRepository {
-  constructor(private readonly db: Database) {}
-
+export class EmployeeDataRepository implements EmployeeRepository {
   async findAll(): Promise<Employee[]> {
-    const rows = this.db
-      .select()
-      .from(employees)
-      .orderBy(asc(employees.fullName))
-      .all();
-    return rows.map(mapEmployeeRow);
+    const { employees } = getStore();
+    return employees
+      .map((employee) => ({
+        id: employee.id,
+        code: employee.code,
+        fullName: employee.fullName,
+        department: employee.department,
+        baseSalary: employee.baseSalary,
+        currency: employee.currency as Employee['currency'],
+        hireDate: employee.hireDate,
+        isActive: employee.isActive,
+      }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName));
   }
 
   async findById(id: string): Promise<Employee | undefined> {
-    const row = this.db
-      .select()
-      .from(employees)
-      .where(eq(employees.id, id))
-      .get();
-    return row ? mapEmployeeRow(row) : undefined;
+    const { employees } = getStore();
+    const employee = employees.find((entry) => entry.id === id);
+    if (!employee) return undefined;
+    return {
+      id: employee.id,
+      code: employee.code,
+      fullName: employee.fullName,
+      department: employee.department,
+      baseSalary: employee.baseSalary,
+      currency: employee.currency as Employee['currency'],
+      hireDate: employee.hireDate,
+      isActive: employee.isActive,
+    };
   }
-}
-
-function mapEmployeeRow(row: typeof employees.$inferSelect): Employee {
-  return {
-    id: row.id,
-    code: row.code,
-    fullName: row.fullName,
-    department: row.department,
-    baseSalary: row.baseSalary,
-    currency: row.currency as Employee['currency'],
-    hireDate: row.hireDate,
-    isActive: row.isActive,
-  };
 }
